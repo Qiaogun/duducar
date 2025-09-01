@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>特斯拉Model 3 加速踏板监控</title>
+    <style>
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            margin: 0;
+            padding: 20px;
+            background: linear-gradient(135deg, #1e3c72, #2a5298);
+            color: white;
+            min-height: 100vh;
+        }
+        
+        .container {
+            max-width: 800px;
+            margin: 0 auto;
+            text-align: center;
+        }
+        
+        .header {
+            margin-bottom: 30px;
+        }
+        
+        h1 {
+            font-size: 2.5em;
+            margin-bottom: 10px;
+        }
+        
+        .status {
+            display: inline-block;
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-weight: bold;
+            margin-bottom: 30px;
+        }
+        
+        .status.connected {
+            background: #4CAF50;
+        }
+        
+        .status.disconnected {
+            background: #f44336;
+        }
+        
+        .pedal-display {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 15px;
+            padding: 30px;
+            margin-bottom: 30px;
+            backdrop-filter: blur(10px);
+        }
+        
+        .pedal-gauge {
+            width: 200px;
+            height: 200px;
+            margin: 20px auto;
+            position: relative;
+            border: 8px solid rgba(255, 255, 255, 0.3);
+            border-radius: 50%;
+        }
+        
+        .pedal-fill {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            background: linear-gradient(to top, #ff4444, #ffaa44, #44ff44);
+            border-radius: 0 0 50% 50%;
+            transition: height 0.1s ease-out;
+        }
+        
+        .pedal-percentage {
+            font-size: 3em;
+            font-weight: bold;
+            margin: 20px 0;
+        }
+        
+        .pedal-bar {
+            width: 80%;
+            height: 40px;
+            background: rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+            margin: 20px auto;
+            overflow: hidden;
+            position: relative;
+        }
+        
+        .pedal-bar-fill {
+            height: 100%;
+            background: linear-gradient(90deg, #4CAF50, #FFC107, #F44336);
+            width: 0%;
+            transition: width 0.1s ease-out;
+            border-radius: 20px;
+        }
+        
+        .controls {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        
+        button {
+            padding: 12px 24px;
+            border: none;
+            border-radius: 8px;
+            background: #007bff;
+            color: white;
+            cursor: pointer;
+            font-size: 16px;
+            transition: background 0.3s;
+        }
+        
+        button:hover {
+            background: #0056b3;
+        }
+        
+        button:disabled {
+            background: #666;
+            cursor: not-allowed;
+        }
+        
+        .data-info {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 20px;
+            margin-top: 20px;
+            text-align: left;
+        }
+        
+        .config-panel {
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 10px;
+            padding: 20px;
+            margin-bottom: 20px;
+            text-align: left;
+        }
+        
+        input {
+            width: 100%;
+            padding: 10px;
+            margin: 5px 0;
+            border: 1px solid #ddd;
+            border-radius: 5px;
+            background: rgba(255, 255, 255, 0.9);
+            color: #333;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>特斯拉Model 3 加速踏板监控</h1>
+            <div class="status disconnected" id="connectionStatus">未连接</div>
+        </div>
+        
+        <div class="config-panel">
+            <h3>API配置</h3>
+            <input type="text" id="accessToken" placeholder="特斯拉访问令牌 (Access Token)">
+            <input type="text" id="vehicleId" placeholder="车辆ID (Vehicle ID)">
+            <button onclick="connectToTesla()">连接车辆</button>
+        </div>
+        
+        <div class="pedal-display">
+            <h2>加速踏板位置</h2>
+            
+            <div class="pedal-gauge">
+                <div class="pedal-fill" id="pedalFill"></div>
+            </div>
+            
+            <div class="pedal-percentage" id="pedalPercentage">0%</div>
+            
+            <div class="pedal-bar">
+                <div class="pedal-bar-fill" id="pedalBarFill"></div>
+            </div>
+        </div>
+        
+        <div class="pedal-display">
+            <h2>电机转速</h2>
+            
+            <div class="pedal-gauge">
+                <div class="pedal-fill" id="rpmFill" style="background: linear-gradient(to top, #4444ff, #44aaff, #44ffff);"></div>
+            </div>
+            
+            <div class="pedal-percentage" id="rpmDisplay">0 RPM</div>
+            
+            <div class="pedal-bar">
+                <div class="pedal-bar-fill" id="rpmBarFill" style="background: linear-gradient(90deg, #4444ff, #44aaff, #44ffff);"></div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <button onclick="startMonitoring()" id="startBtn">开始监控</button>
+            <button onclick="stopMonitoring()" id="stopBtn" disabled>停止监控</button>
+            <button onclick="resetData()">重置数据</button>
+            <button onclick="showReport()">分析报告</button>
+            <button onclick="exportCSV()">导出CSV</button>
+            <button onclick="exportJSON()">导出JSON</button>
+        </div>
+        
+        <div class="pedal-display">
+            <h2>踏板历史趋势</h2>
+            <canvas id="pedalChart"></canvas>
+        </div>
+        
+        <div class="pedal-display">
+            <h2>转速历史趋势</h2>
+            <canvas id="rpmChart"></canvas>
+        </div>
+        
+        <div class="data-info">
+            <h3>实时数据</h3>
+            <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 20px;">
+                <div>
+                    <h4>加速踏板</h4>
+                    <p><strong>当前位置:</strong> <span id="currentPosition">0%</span></p>
+                    <p><strong>最大值:</strong> <span id="maxPosition">0%</span></p>
+                    <p><strong>平均值:</strong> <span id="avgPosition">0%</span></p>
+                </div>
+                <div>
+                    <h4>电机转速</h4>
+                    <p><strong>当前转速:</strong> <span id="currentRPM">0 RPM</span></p>
+                    <p><strong>最大转速:</strong> <span id="maxRPM">0 RPM</span></p>
+                    <p><strong>平均转速:</strong> <span id="avgRPM">0 RPM</span></p>
+                </div>
+            </div>
+            <p><strong>更新时间:</strong> <span id="lastUpdate">未连接</span></p>
+            <p><strong>数据点数:</strong> <span id="dataPoints">0</span></p>
+        </div>
+    </div>
+
+    <script src="tesla-monitor.js"></script>
+    <script src="fleet-telemetry.js"></script>
+    <script src="chart-display.js"></script>
+    <script src="data-analytics.js"></script>
+</body>
+</html>
